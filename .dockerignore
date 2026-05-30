@@ -1,0 +1,28 @@
+# Gradle cache e wrapper baixado
+.gradle/
+build/
+
+# Git
+.git/
+.gitignore
+.gitattributes
+
+# Documentação e extras
+docs/
+HELP.md
+README.md
+
+# IDEs
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+*.class
+
+# Sistema
+.DS_Store
+Thumbs.db
+
+# Claude / configuração local
+.claude/
