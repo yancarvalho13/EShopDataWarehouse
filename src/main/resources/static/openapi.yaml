@@ -1,0 +1,314 @@
+openapi: 3.0.3
+info:
+  title: EShop Data Warehouse — API Analítica
+  description: |
+    API REST para consumo dos dados analíticos do projeto acadêmico de Banco de Dados II.
+
+    **Fluxo de uso:**
+    1. A aplicação popula o OLTP automaticamente na inicialização (`DataLoader`).
+    2. Chame `POST /api/etl/executar` para rodar o ETL e carregar o Data Warehouse.
+    3. Consulte os relatórios nos endpoints de `/api/relatorios`.
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8080
+    description: Local / Docker Compose
+
+tags:
+  - name: ETL
+    description: Controle do processo Extract-Transform-Load para o Data Warehouse
+  - name: Relatórios
+    description: Consultas analíticas sobre o Data Warehouse (schema dw)
+
+paths:
+
+  /api/etl/executar:
+    post:
+      tags: [ETL]
+      summary: Executar ETL
+      description: |
+        Executa os 5 passos do ETL simulado:
+        1. Carga de `dim_categoria`
+        2. Carga de `dim_cliente`
+        3. Carga de `dim_produto`
+        4. Carga de `dim_tempo`
+        5. Carga de `fato_vendas` (somente pedidos FINALIZADOS)
+
+        A operação é **idempotente**: pode ser executada múltiplas vezes sem duplicar dados.
+      responses:
+        '200':
+          description: ETL executado com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EtlStatusResponse'
+              example:
+                status: "ETL executado com sucesso"
+                ultimaExecucao: "2024-11-01T10:30:00"
+                contagemPorTabela:
+                  dim_categoria: 3
+                  dim_cliente: 4
+                  dim_produto: 6
+                  dim_tempo: 5
+                  fato_vendas: 14
+
+  /api/etl/status:
+    get:
+      tags: [ETL]
+      summary: Status do Data Warehouse
+      description: Retorna a contagem de registros em cada tabela do DW e a data da última execução do ETL.
+      responses:
+        '200':
+          description: Status atual do Data Warehouse
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EtlStatusResponse'
+              example:
+                status: "DW carregado (14 registros em fato_vendas)"
+                ultimaExecucao: "2024-11-01T10:30:00"
+                contagemPorTabela:
+                  dim_categoria: 3
+                  dim_cliente: 4
+                  dim_produto: 6
+                  dim_tempo: 5
+                  fato_vendas: 14
+
+  /api/relatorios/produtos-mais-vendidos:
+    get:
+      tags: [Relatórios]
+      summary: Produtos mais vendidos
+      description: Ranking de produtos por quantidade total vendida (pedidos FINALIZADOS).
+      responses:
+        '200':
+          description: Lista ordenada por quantidade vendida (decrescente)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProdutoMaisVendidoResponse'
+              example:
+                - produto: "Camiseta Básica"
+                  categoria: "Roupas"
+                  quantidadeTotal: 5
+                  receitaTotal: 249.50
+                - produto: "Café Premium 500g"
+                  categoria: "Alimentos"
+                  quantidadeTotal: 5
+                  receitaTotal: 149.50
+
+  /api/relatorios/categorias-maior-faturamento:
+    get:
+      tags: [Relatórios]
+      summary: Categorias com maior faturamento
+      description: Ranking de categorias por receita total gerada.
+      responses:
+        '200':
+          description: Lista ordenada por faturamento (decrescente)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CategoriaFaturamentoResponse'
+              example:
+                - categoria: "Eletrônicos"
+                  faturamentoTotal: 7497.80
+                  itensVendidos: 3
+                - categoria: "Roupas"
+                  faturamentoTotal: 508.50
+                  itensVendidos: 8
+
+  /api/relatorios/vendas-por-mes:
+    get:
+      tags: [Relatórios]
+      summary: Vendas por mês
+      description: Série temporal com pedidos, itens vendidos e faturamento agrupados por ano e mês.
+      responses:
+        '200':
+          description: Série temporal ordenada por ano e mês
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/VendaPorMesResponse'
+              example:
+                - ano: 2024
+                  mes: 1
+                  nomeMes: "Janeiro"
+                  pedidos: 1
+                  itensVendidos: 3
+                  faturamento: 3059.70
+                - ano: 2024
+                  mes: 3
+                  nomeMes: "Março"
+                  pedidos: 1
+                  itensVendidos: 4
+                  faturamento: 279.60
+
+  /api/relatorios/clientes-que-mais-compraram:
+    get:
+      tags: [Relatórios]
+      summary: Clientes que mais compraram
+      description: Ranking de clientes por total gasto em pedidos finalizados.
+      responses:
+        '200':
+          description: Lista ordenada por total gasto (decrescente)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ClienteCompraResponse'
+              example:
+                - cliente: "Ana Silva"
+                  pedidosRealizados: 2
+                  itensComprados: 8
+                  totalGasto: 3349.00
+
+  /api/relatorios/faturamento-total:
+    get:
+      tags: [Relatórios]
+      summary: Faturamento total
+      description: Soma geral do valor de todos os itens em pedidos FINALIZADOS carregados no DW.
+      responses:
+        '200':
+          description: Faturamento total acumulado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FaturamentoTotalResponse'
+              example:
+                total: 9346.30
+
+  /api/relatorios/sazonalidade-produtos:
+    get:
+      tags: [Relatórios]
+      summary: Sazonalidade de produtos
+      description: Quantidade vendida por produto e mês, ordenada pelos maiores volumes. Útil para identificar padrões sazonais.
+      responses:
+        '200':
+          description: Lista produto x mês ordenada por quantidade (decrescente)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SazonalidadeProdutoResponse'
+              example:
+                - produto: "Chocolate 70%"
+                  mes: 10
+                  nomeMes: "Outubro"
+                  quantidadeTotal: 5
+                - produto: "Camiseta Básica"
+                  mes: 10
+                  nomeMes: "Outubro"
+                  quantidadeTotal: 2
+
+components:
+  schemas:
+
+    EtlStatusResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: "ETL executado com sucesso"
+        ultimaExecucao:
+          type: string
+          format: date-time
+          nullable: true
+          example: "2024-11-01T10:30:00"
+        contagemPorTabela:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+          example:
+            dim_categoria: 3
+            dim_cliente: 4
+            dim_produto: 6
+            dim_tempo: 5
+            fato_vendas: 14
+
+    ProdutoMaisVendidoResponse:
+      type: object
+      properties:
+        produto:
+          type: string
+        categoria:
+          type: string
+        quantidadeTotal:
+          type: integer
+          format: int64
+        receitaTotal:
+          type: number
+          format: double
+
+    CategoriaFaturamentoResponse:
+      type: object
+      properties:
+        categoria:
+          type: string
+        faturamentoTotal:
+          type: number
+          format: double
+        itensVendidos:
+          type: integer
+          format: int64
+
+    VendaPorMesResponse:
+      type: object
+      properties:
+        ano:
+          type: integer
+        mes:
+          type: integer
+        nomeMes:
+          type: string
+        pedidos:
+          type: integer
+          format: int64
+        itensVendidos:
+          type: integer
+          format: int64
+        faturamento:
+          type: number
+          format: double
+
+    ClienteCompraResponse:
+      type: object
+      properties:
+        cliente:
+          type: string
+        pedidosRealizados:
+          type: integer
+          format: int64
+        itensComprados:
+          type: integer
+          format: int64
+        totalGasto:
+          type: number
+          format: double
+
+    FaturamentoTotalResponse:
+      type: object
+      properties:
+        total:
+          type: number
+          format: double
+
+    SazonalidadeProdutoResponse:
+      type: object
+      properties:
+        produto:
+          type: string
+        mes:
+          type: integer
+        nomeMes:
+          type: string
+        quantidadeTotal:
+          type: integer
+          format: int64
